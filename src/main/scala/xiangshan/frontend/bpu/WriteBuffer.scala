@@ -41,6 +41,8 @@ import xiangshan.XSModule
  * used to update the entry's wayMask and wayData when hit the same entry
  * @param hasFlush Whether the write buffer has a flush signal, used to reset the write buffer
  * @param hasInvalidate Whether external SRAM writes can invalidate clean shadows by set index
+ * @param hasLookup Whether registered set-index lookups return buffered entries for read bypass
+ * @param mergeOnHit Optional custom merge for a write hitting an existing buffer entry
  * @param nameSuffix Suffix of name, used for clearer logging
 */
 class WriteBuffer[T <: WriteReqBundle](
@@ -52,11 +54,14 @@ class WriteBuffer[T <: WriteReqBundle](
     hasWayMask:    Boolean = false,
     hasFlush:      Boolean = false,
     hasInvalidate: Boolean = false,
+    hasLookup:     Boolean = false,
+    mergeOnHit:    Option[(T, T) => T] = None,
     nameSuffix:    String = ""
 )(implicit p: Parameters) extends XSModule {
   require(numEntries >= 0)
   require(numPorts >= 1)
   require(numPorts <= numEntries)
+  require(!(hasWayMask && mergeOnHit.isDefined))
   class WriteBufferIO extends Bundle {
     val write: Vec[ValidIO[T]]     = Vec(numPorts, Flipped(Valid(gen)))
     val read:  Vec[DecoupledIO[T]] = Vec(numPorts, DecoupledIO(gen))
@@ -66,6 +71,11 @@ class WriteBuffer[T <: WriteReqBundle](
     val takenMask:  Option[Vec[Bool]]     = Option.when(hasCnt)(Vec(numPorts, Input(Bool())))
     val flush:      Option[Bool]          = Option.when(hasFlush)(Input(Bool()))
     val invalidate: Option[ValidIO[UInt]] = Option.when(hasInvalidate)(Flipped(Valid(UInt(gen.setIdx.getWidth.W))))
+    class LookupIO extends Bundle {
+      val setIdx: UInt     = Input(UInt(gen.setIdx.getWidth.W))
+      val resp:   Valid[T] = Output(Valid(gen))
+    }
+    val lookup: Option[Vec[LookupIO]] = Option.when(hasLookup)(Vec(numPorts, new LookupIO))
   }
   val io: WriteBufferIO = IO(new WriteBufferIO)
 
@@ -93,6 +103,16 @@ class WriteBuffer[T <: WriteReqBundle](
   private val nextDirty       = WireInit(dirty)
   private val nextEntries     = WireInit(entries)
   private val nextShadowValid = WireInit(shadowValid)
+
+  io.lookup.foreach(_.zipWithIndex.foreach { case (lookup, rowIdx) =>
+    val lookupSetIdx = RegNext(lookup.setIdx, 0.U)
+    val lookupHits = VecInit(entries(rowIdx).zip(shadowValid(rowIdx)).map { case (entry, valid) =>
+      valid && entry.setIdx === lookupSetIdx
+    })
+    assert(PopCount(lookupHits) <= 1.U, s"WriteBuffer_$nameSuffix lookup must match at most one entry")
+    lookup.resp.valid := lookupHits.asUInt.orR
+    lookup.resp.bits  := Mux1H(lookupHits, entries(rowIdx))
+  })
 
   private val writePortValid = VecInit(Seq.fill(numPorts)(false.B))
   private val writePortBits  = VecInit(Seq.fill(numPorts)(0.U.asTypeOf(gen.cloneType)))
@@ -226,8 +246,11 @@ class WriteBuffer[T <: WriteReqBundle](
 
       // if hit need to update the entry
       when(hit) {
-        val mergedEntry =
-          if (hasWayMask) mergeSameWay(entries(rowIdx)(hitIdx), io.write(portIdx).bits) else io.write(portIdx).bits
+        val mergedEntry = if (hasWayMask) {
+          mergeSameWay(entries(rowIdx)(hitIdx), io.write(portIdx).bits)
+        } else {
+          mergeOnHit.map(_(entries(rowIdx)(hitIdx), io.write(portIdx).bits)).getOrElse(io.write(portIdx).bits)
+        }
         when(hitNotWritten) {
           nextEntries(rowIdx)(hitIdx)     := mergedEntry
           nextShadowValid(rowIdx)(hitIdx) := true.B

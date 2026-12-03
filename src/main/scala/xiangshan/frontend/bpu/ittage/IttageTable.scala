@@ -178,26 +178,6 @@ class IttageTable(
     bank.io.r.req.bits.setIdx := Mux(predictionRead, s0_setIdx, t0_setIdx)
   }
 
-  private val tableReadData =
-    Mux1H(s1_bankMask, tables.map(_.io.r.resp.data.head))
-
-  private val s1_reqReadHit = tableReadData.valid && (if (tagLen != 0) tableReadData.tag === s1_tag else true.B)
-
-  io.resp.valid             := s1_reqReadHit && s1_valid // && s1_mask(b)
-  io.resp.bits.cnt          := tableReadData.confidenceCnt
-  io.resp.bits.usefulCnt    := tableReadData.usefulCnt
-  io.resp.bits.targetOffset := tableReadData.targetOffset
-
-  private val trainReadData =
-    Mux1H(t1_bankMask, tables.map(_.io.r.resp.data.head))
-  private val trainReadHit = trainReadData.valid &&
-    (if (tagLen != 0) trainReadData.tag === t1_tag else true.B)
-
-  io.trainResp.valid             := trainReadHit && t1_valid
-  io.trainResp.bits.cnt          := trainReadData.confidenceCnt
-  io.trainResp.bits.usefulCnt    := trainReadData.usefulCnt
-  io.trainResp.bits.targetOffset := trainReadData.targetOffset
-
   // Use fetchpc to compute hash
   private val updateFoldedHist                      = io.update.foldedHist
   private val updateUnhashedIdx                     = getUnhashedIdx(io.update.startPc)
@@ -225,18 +205,58 @@ class IttageTable(
       numEntries = TableWriteBufferSize,
       numPorts = 1,
       nameSuffix = s"ittageTable${tableIdx}_bank$bankIdx",
-      hasInvalidate = true
+      hasInvalidate = true,
+      hasLookup = true,
+      mergeOnHit = Some { (oldReq: IttageWriteReq, newReq: IttageWriteReq) =>
+        val merged = WireInit(oldReq)
+        merged.entry := ((oldReq.entry.asUInt & ~newReq.bitmask) |
+          (newReq.entry.asUInt & newReq.bitmask)).asTypeOf(new IttageEntry(tagLen))
+        merged.bitmask := oldReq.bitmask | newReq.bitmask
+        merged
+      }
     )).suggestName(s"ittage_write_buffer_bank$bankIdx")
   }
 
   // write to per-bank write buffers
   writeBuffers.zipWithIndex.foreach { case (writeBuffer, bankIdx) =>
+    val predictionRead = io.req.fire && s0_bankMask(bankIdx)
+    writeBuffer.io.lookup.get.head.setIdx := Mux(predictionRead, s0_setIdx, t0_setIdx)
+
     val writePort = writeBuffer.io.write.head
     writePort.valid        := io.update.valid && updateBankMask(bankIdx)
     writePort.bits.entry   := updateWdata
     writePort.bits.setIdx  := updateIdx
     writePort.bits.bitmask := updateBitmask
   }
+
+  private def mergeWriteBypass(readData: IttageEntry, bankMask: UInt): IttageEntry = {
+    val bypass = Mux1H(bankMask, writeBuffers.map(_.io.lookup.get.head.resp))
+    val merged = (readData.asUInt & ~bypass.bits.bitmask) | (bypass.bits.entry.asUInt & bypass.bits.bitmask)
+    Mux(bypass.valid, merged.asTypeOf(new IttageEntry(tagLen)), readData)
+  }
+
+  private val tableReadData = mergeWriteBypass(
+    Mux1H(s1_bankMask, tables.map(_.io.r.resp.data.head)),
+    s1_bankMask
+  )
+  private val s1_reqReadHit = tableReadData.valid && (if (tagLen != 0) tableReadData.tag === s1_tag else true.B)
+
+  io.resp.valid             := s1_reqReadHit && s1_valid // && s1_mask(b)
+  io.resp.bits.cnt          := tableReadData.confidenceCnt
+  io.resp.bits.usefulCnt    := tableReadData.usefulCnt
+  io.resp.bits.targetOffset := tableReadData.targetOffset
+
+  private val trainReadData = mergeWriteBypass(
+    Mux1H(t1_bankMask, tables.map(_.io.r.resp.data.head)),
+    t1_bankMask
+  )
+  private val trainReadHit = trainReadData.valid &&
+    (if (tagLen != 0) trainReadData.tag === t1_tag else true.B)
+
+  io.trainResp.valid             := trainReadHit && t1_valid
+  io.trainResp.bits.cnt          := trainReadData.confidenceCnt
+  io.trainResp.bits.usefulCnt    := trainReadData.usefulCnt
+  io.trainResp.bits.targetOffset := trainReadData.targetOffset
 
   // Reads and ordinary updates take priority over background useful-counter clears.
   // Each bank sweeps independently, advancing only when the SRAM accepts a clear.
