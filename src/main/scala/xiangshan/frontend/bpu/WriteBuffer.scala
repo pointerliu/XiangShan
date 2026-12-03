@@ -179,9 +179,11 @@ class WriteBuffer[T <: WriteReqBundle](
     // maintain hitMask for each write port
     val hitMask = VecInit.fill(numPorts)(VecInit.fill(numEntries)(false.B))
     for (p <- 0 until numPorts; e <- 0 until numEntries) {
-      hitMask(p)(e) := writeValid && shadowValid(p)(e) &&
-        writePortBits(portIdx).setIdx === entries(p)(e).setIdx &&
-        writePortBits(portIdx).tag.getOrElse(0.U) === entries(p)(e).tag.getOrElse(0.U)
+      if (p == portIdx) {
+        hitMask(p)(e) := writeValid && shadowValid(p)(e) &&
+          writePortBits(portIdx).setIdx === entries(p)(e).setIdx &&
+          writePortBits(portIdx).tag.getOrElse(0.U) === entries(p)(e).tag.getOrElse(0.U)
+      }
     }
     // each write port can only hit at most one entry
     XSError(

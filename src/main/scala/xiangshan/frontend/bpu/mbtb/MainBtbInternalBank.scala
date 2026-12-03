@@ -142,10 +142,13 @@ class MainBtbInternalBank(
 
   io.sramResetDone := entrySrams.map(_.io.resetDone).reduce(_ && _) && counterSram.io.resetDone
 
-  private val hitValid      = entryWriteBuffer.io.read.map(p => p.valid && p.bits.hit)
-  private val pendingValid  = entryWriteBuffer.io.read.map(p => p.valid && !p.bits.hit)
-  private val pendingReady  = entrySrams.map(way => way.io.w.req.ready && !way.io.r.req.valid)
-  private val pendingSetIdx = entryWriteBuffer.io.read.map(_.bits.setIdx)
+  private val entryReadBypassValid  = RegInit(VecInit(Seq.fill(NumWay)(false.B)))
+  private val entryReadBypassData   = RegInit(VecInit(Seq.fill(NumWay)(0.U.asTypeOf(new MainBtbEntry))))
+  private val entryReadBypassSetIdx = RegInit(VecInit(Seq.fill(NumWay)(0.U(SetIdxLen.W))))
+  private val hitValid              = entryWriteBuffer.io.read.map(p => p.valid && p.bits.hit)
+  private val pendingValid          = entryWriteBuffer.io.read.map(p => p.valid && !p.bits.hit)
+  private val pendingReady          = entrySrams.map(way => way.io.w.req.ready && !way.io.r.req.valid)
+  private val pendingSetIdx         = entryWriteBuffer.io.read.map(_.bits.setIdx)
 
   // A miss write replaces the selected MainBtb way. Before overwriting it, capture the old
   // entry and keep the incoming entry until the snapshot has been accepted by the VBTB.
@@ -217,7 +220,9 @@ class MainBtbInternalBank(
   }
 
   // each entry sram template has 1 way, so here we only read data.head
-  read.resp.entries  := VecInit(entrySrams.map(_.io.r.resp.data.head))
+  read.resp.entries := VecInit(entrySrams.zipWithIndex.map { case (way, i) =>
+    Mux(entryReadBypassValid(i), entryReadBypassData(i), way.io.r.resp.data.head)
+  })
   read.resp.counters := counterSram.io.r.resp.data
 
   /* *** counter writeBuffer -> sram *** */
@@ -263,6 +268,27 @@ class MainBtbInternalBank(
       ),
       valid
     )
+    val incomingSetIdx = Mux(writeValid, writeEntry.req.bits.setIdx, flush.req.bits.setIdx)
+    val incomingHit    = valid && incomingSetIdx === read.req.bits.setIdx
+    val bufferedHit =
+      entryWriteBuffer.io.read(i).valid && entryWriteBuffer.io.read(i).bits.setIdx === read.req.bits.setIdx
+    val bypassHit  = incomingHit || bufferedHit
+    val newReadSet = entryReadBypassSetIdx(i) =/= read.req.bits.setIdx
+    when(read.req.valid) {
+      when(bypassHit || newReadSet) {
+        entryReadBypassValid(i) := bypassHit
+      }
+      when(newReadSet) {
+        entryReadBypassSetIdx(i) := read.req.bits.setIdx
+      }
+      when(bypassHit) {
+        entryReadBypassData(i) := Mux(
+          incomingHit,
+          Mux(writeValid, writeEntry.req.bits.entry, 0.U.asTypeOf(new MainBtbEntry)),
+          entryWriteBuffer.io.read(i).bits.entry
+        )
+      }
+    }
   }
   // counter, dont care flush (`hit` is controlled by entry)
   counterWriteBuffer.io.enq.valid         := writeCounter.req.valid
