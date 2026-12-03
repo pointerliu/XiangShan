@@ -901,7 +901,7 @@ object Opcode {
   }
 
   object FenceOpcodes extends Opcodes {
-    val fence    = Value    (bb"10000") + NoSpec + BlockBack + FlushPipe // FENCE           / PAUSE
+    val fence    = Value    (bb"10000") + NoSpec + BlockBack             // FENCE           / PAUSE (no flushpipe)
     val sfence   = IntBSType(bb"10001") + NoSpec + BlockBack + FlushPipe // SFENCE_VMA      / SINVAL_VMA (no flushpipe)
     val fencei   = Value    (bb"10010") + NoSpec + BlockBack + FlushPipe // FENCE_I
     val hfence_v = IntBSType(bb"10011") + NoSpec + BlockBack + FlushPipe // HFENCE_VVMA     / HINVAL_VVMA (no flushpipe)

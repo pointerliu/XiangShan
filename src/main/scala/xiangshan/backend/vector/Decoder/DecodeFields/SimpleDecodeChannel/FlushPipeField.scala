@@ -1,7 +1,6 @@
 package xiangshan.backend.vector.Decoder.DecodeFields.SimpleDecodeChannel
 
 import chisel3.util.BitPat
-import xiangshan.backend.decode.isa.PseudoInstructions.PAUSE
 import xiangshan.backend.vector.Decoder.InstPattern.InstPattern
 import xiangshan.backend.vector.Decoder.util.BoolDecodeField
 import xiangshan.backend.vector.util.ScalaTypeExt.BooleanToExt
@@ -16,11 +15,11 @@ object FlushPipeField extends BoolDecodeField[InstPattern] {
     insts.contains(op.name).toBitPat
   }
 
+  // FENCE and PAUSE only order memory/execution; they set noSpec/blockBack and
+  // drain the store buffer in Fence.scala, so they must not flush the pipeline.
   val insts = getVariableNameSeq(
     SFENCE_VMA,
     FENCE_I,
-    FENCE,
-    PAUSE,
     SFENCE_INVAL_IR,
     HFENCE_GVMA,
     HFENCE_VVMA,
