@@ -111,6 +111,7 @@ class VectorDecodeChannel(
     FFlagsWenField,
     Src12RevField,
     VdEew1bField,
+    MaskOpField,
     AlwaysTaField,
     DirtyVsField,
     CommitTypeField,
@@ -224,6 +225,7 @@ class VectorDecodeChannel(
   dontTouch(vecExceptionGen.out)
 
   val alwaysTa = instBundle(AlwaysTaField)
+  val maskOp = instBundle(MaskOpField)
   val dirtyVs = instBundle(DirtyVsField)
 
   // TODO: temporarily remove vecOverlapAgnostic from ma/ta for difftest
@@ -244,6 +246,7 @@ class VectorDecodeChannel(
   for (i <- 0 until maxSplitUopNum) {
     out.uop(i).valid := uopInfos(i).valid
     out.uop(i).bits.renameInfo := uopInfos(i).bits
+    out.uop(i).bits.renameInfo.src1Ren := uopInfos(i).bits.src1Ren && !(maskOp && vm)
     out.uop(i).bits.renameInfo.gpWen := uopInfos(i).bits.gpWen && srcSelectModule.out.src(i).dest =/= 0.U
     out.uop(i).bits.fuType := fuTypes(i)
     out.uop(i).bits.opcode := opcodes(i)
