@@ -361,10 +361,10 @@ class MainBtbAlignBank(
   private val t1_counterNeedWrite = t1_counterWayMask.reduce(_ || _)
 
   internalBanks.zipWithIndex.foreach { case (b, i) =>
-    b.io.writeCounter.req.valid         := t1_fire && t1_counterNeedWrite && t1_internalBankMask(i)
-    b.io.writeCounter.req.bits.setIdx   := t1_setIdx
-    b.io.writeCounter.req.bits.wayMask  := t1_counterWayMask.asUInt
-    b.io.writeCounter.req.bits.counters := t1_newCounters
+    b.io.writeCounter.req.valid            := t1_fire && t1_counterNeedWrite && t1_internalBankMask(i)
+    b.io.writeCounter.req.bits.setIdx      := t1_setIdx
+    b.io.writeCounter.req.bits.wayMask.get := t1_counterWayMask
+    b.io.writeCounter.req.bits.wayData.get := VecInit(t1_newCounters.map(_.asUInt))
   }
 
   // update vbtb counters

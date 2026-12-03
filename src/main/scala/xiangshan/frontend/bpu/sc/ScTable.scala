@@ -72,6 +72,7 @@ class ScTable(
       numPorts = 1,
       numWays = numWays,
       hasWayMask = true,
+      hasLookup = true,
       nameSuffix = s"sc${tableType}${tableIdx}_${bankIdx}"
     ))
   )
@@ -80,20 +81,39 @@ class ScTable(
   sram.zipWithIndex.foreach { case (bank, bankIdx) =>
     val predictReadValid = io.predictReadReq.valid && io.predictReadReq.bits.bankMask(bankIdx)
     val trainReadValid   = io.trainReadReq.valid && io.trainReadReq.bits.bankMask(bankIdx)
-    bank.io.r.req.valid       := predictReadValid || trainReadValid
-    bank.io.r.req.bits.setIdx := Mux(predictReadValid, io.predictReadReq.bits.setIdx, io.trainReadReq.bits.setIdx)
+    val readSetIdx       = Mux(predictReadValid, io.predictReadReq.bits.setIdx, io.trainReadReq.bits.setIdx)
+    bank.io.r.req.valid                            := predictReadValid || trainReadValid
+    bank.io.r.req.bits.setIdx                      := readSetIdx
+    writeBuffer(bankIdx).io.lookup.get.head.setIdx := readSetIdx
     assert(!(predictReadValid && trainReadValid), s"read conflict in sc${tableType}${tableIdx}_${bankIdx}")
   }
 
   io.sramResetDone := sram.map(_.io.resetDone).reduce(_ && _)
 
+  private def mergeWriteBypass(readData: Vec[ScEntry], bankMask: UInt): Vec[ScEntry] = {
+    val bypass = Mux1H(bankMask, writeBuffer.map(_.io.lookup.get.head.resp))
+    VecInit(readData.zipWithIndex.map { case (entry, wayIdx) =>
+      Mux(
+        bypass.valid && bypass.bits.wayMask.get(wayIdx),
+        bypass.bits.wayData.get(wayIdx).asTypeOf(new ScEntry()),
+        entry
+      )
+    })
+  }
+
   private val predictReadBankMaskNext = RegEnable(io.predictReadReq.bits.bankMask, io.predictReadReq.valid)
-  private val predictReadData         = Mux1H(predictReadBankMaskNext, sram.map(_.io.r.resp.data))
+  private val predictReadData = mergeWriteBypass(
+    Mux1H(predictReadBankMaskNext, sram.map(_.io.r.resp.data)),
+    predictReadBankMaskNext
+  )
   // Preserve the prediction response across s1 stalls while training reads share the SRAM banks.
   io.predictReadResp := DataHoldBypass(predictReadData, RegNext(io.predictReadReq.valid, init = false.B))
 
   private val trainReadBankMaskNext = RegEnable(io.trainReadReq.bits.bankMask, io.trainReadReq.valid)
-  io.trainReadResp := Mux1H(trainReadBankMaskNext, sram.map(_.io.r.resp.data))
+  io.trainReadResp := mergeWriteBypass(
+    Mux1H(trainReadBankMaskNext, sram.map(_.io.r.resp.data)),
+    trainReadBankMaskNext
+  )
 
   // update path table
   private val updateValid    = io.update.valid && io.update.wayMask.reduce(_ || _)

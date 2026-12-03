@@ -18,6 +18,7 @@ package xiangshan.frontend.bpu.abtb
 import chisel3._
 import chisel3.util._
 import org.chipsalliance.cde.config.Parameters
+import utility.DataHoldBypass
 import utility.XSPerfAccumulate
 import utility.sram.SplittedSRAMTemplate
 import xiangshan.frontend.bpu.WriteBuffer
@@ -60,8 +61,6 @@ class AheadBtbBank(bandIdx: Int)(implicit p: Parameters) extends AheadBtbModule 
   )
   io.readReq.ready := sram.io.r.req.ready
 
-  io.readResp.entries := sram.io.r.resp.data
-
   io.sramResetDone := sram.io.resetDone
 
   /* --------------------------------------------------------------------------------------------------------------
@@ -75,12 +74,22 @@ class AheadBtbBank(bandIdx: Int)(implicit p: Parameters) extends AheadBtbModule 
     new BankWriteReq,
     WriteBufferSize,
     numPorts = 1,
+    hasLookup = true,
     nameSuffix = s"abtbBank$bandIdx"
   ))
 
   // WriteBuffer accepts every pulse; a full miss overwrites an older dirty entry.
   writeBuffer.io.write.head.valid := io.writeReq.valid
   writeBuffer.io.write.head.bits  := io.writeReq.bits
+
+  writeBuffer.io.lookup.get.head.setIdx := io.readReq.bits.setIdx
+  private val readBypass = writeBuffer.io.lookup.get.head.resp
+  io.readResp.entries := DataHoldBypass(
+    VecInit(sram.io.r.resp.data.zipWithIndex.map { case (entry, wayIdx) =>
+      Mux(readBypass.valid && readBypass.bits.wayIdx === wayIdx.U, readBypass.bits.entry, entry)
+    }),
+    RegNext(io.readReq.fire, init = false.B)
+  )
 
   writeBuffer.io.read.head.ready := sram.io.w.req.ready && !io.readReq.valid
 
