@@ -74,7 +74,7 @@ class MicroTageTable(
 
   // Read from all SRAM banks
   entrySram.zipWithIndex.foreach { case (bank, bankIdx) =>
-    bank.io.r.req.valid       := bankOH(bankIdx)
+    bank.io.r.req.valid       := io.req.valid && bankOH(bankIdx)
     bank.io.r.req.bits.setIdx := bankReadInnerIndex
   }
 
@@ -103,9 +103,9 @@ class MicroTageTable(
   io.resps.readEntry := readEntry
 
   // Determine if write can proceed to SRAM
-  // Write succeeds if accessing different banks or forceWrite is set
+  // Write succeeds when no active read conflicts with its bank or when forceWrite is set
   private val writeSuccess =
-    ((getBankId(io.req.bits.readIndex, numBanks) =/= getBankId(wbuffer.io.tryWrite.bits.writeIndex, numBanks)) ||
+    ((!io.req.valid || bankId =/= getBankId(wbuffer.io.tryWrite.bits.writeIndex, numBanks)) ||
       wbuffer.io.tryWrite.bits.forceWrite) && wbuffer.io.tryWrite.valid
 
   // Connect training and control signals to write buffer

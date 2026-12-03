@@ -76,7 +76,7 @@ class MicroTage(implicit p: Parameters) extends BasePredictor with HasMicroTageP
   // Predict
   tables.zipWithIndex.foreach {
     case (t, idx) =>
-      t.req.valid          := true.B // Power optimization related, not handled for now.
+      t.req.valid          := a0_fire
       t.req.bits.readIndex := a0_readIndex(idx)
       idx match {
         case 0 => t.usefulReset := lowTickCounter(LowTickWidth)
