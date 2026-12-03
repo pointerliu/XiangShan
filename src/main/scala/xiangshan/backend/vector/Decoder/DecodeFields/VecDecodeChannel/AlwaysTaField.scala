@@ -18,6 +18,7 @@ object AlwaysTaField extends BoolDecodeField[VecInstPattern] {
         case VecIntMMMPattern() => y
         case VecCarryMPattern() => y
         case VecS2MDMPattern() => y
+        case VecIntS2DVWholeMvPattern() => y
         case _ => n
       }
       case VecConfigInstPattern() => n

@@ -401,7 +401,8 @@ object DecodeChannelOutput {
     uop.src1Type := vuop.renameInfo.src1Type
     uop.src2Ren := vuop.renameInfo.src2Ren
     uop.src2Type := vuop.renameInfo.src2Type
-    uop.src3Ren := vuop.renameInfo.readVdAsSrc || vuop.vdDepElim =/= VdDepElim.Always
+    uop.src3Ren := vuop.renameInfo.readVdAsSrc ||
+      (vuop.renameInfo.vpWen && vuop.vdDepElim =/= VdDepElim.Always)
     uop.src3Type.value := DecodeSrcType.VP
     uop.lsrc1 := vuop.src.src1
     uop.lsrc2 := vuop.src.src2
