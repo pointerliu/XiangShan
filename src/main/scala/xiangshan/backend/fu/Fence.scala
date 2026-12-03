@@ -61,7 +61,7 @@ class Fence(cfg: FuConfig)(implicit p: Parameters) extends FuncUnit(cfg) {
   val func = uop.ctrl.fuOpType
 
   // NOTE: icache & tlb & sbuffer must receive flush signal at any time
-  sbuffer      := state === s_wait
+  sbuffer      := state === s_wait || (state === s_idle && io.in.valid && !sbEmpty)
   fencei       := state === s_icache
   val useVmid   = io.in.bits.ctrl.fuOpType === FenceOpType.hfence_g
   val fenceAsid = io.in.bits.data.src(1)(AsidLength - 1, 0)
