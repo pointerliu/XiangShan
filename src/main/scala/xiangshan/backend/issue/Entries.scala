@@ -121,12 +121,16 @@ class Entries(implicit p: Parameters, params: IssueBlockParams) extends XSModule
     enqEntry.io.enqDelayIn1.wakeUpFromWB := io.wakeUpFromWBDelayed
     enqEntry.io.enqDelayIn1.wakeUpFromIQ := io.wakeUpFromIQDelayed
     enqEntry.io.enqDelayIn1.srcLoadDependency := RegEnable(VecInit(io.enq(entryIdx).bits.payload.srcLoadDependency.take(params.numRegSrc)), io.enq(entryIdx).valid)
+    enqEntry.io.enqDelayIn1.vlFromIntIsZero   := RegEnable(io.vlFromIntIsZero, io.enq(entryIdx).valid)
+    enqEntry.io.enqDelayIn1.vlFromIntIsVlmax  := RegEnable(io.vlFromIntIsVlmax, io.enq(entryIdx).valid)
     enqEntry.io.enqDelayIn1.og0Cancel         := RegNext(io.og0Cancel)
     enqEntry.io.enqDelayIn1.ldCancel          := RegNext(io.ldCancel)
     // note: these signals with 2 cycle delay should not be enabled by io.enq.valid
     enqEntry.io.enqDelayIn2.wakeUpFromWB      := DelayN(io.wakeUpFromWB, 2)
     enqEntry.io.enqDelayIn2.wakeUpFromIQ      := DelayN(io.wakeUpFromIQ, 2)
     enqEntry.io.enqDelayIn2.srcLoadDependency := DelayN(VecInit(io.enq(entryIdx).bits.payload.srcLoadDependency.take(params.numRegSrc)), 2)
+    enqEntry.io.enqDelayIn2.vlFromIntIsZero   := DelayN(io.vlFromIntIsZero, 2)
+    enqEntry.io.enqDelayIn2.vlFromIntIsVlmax  := DelayN(io.vlFromIntIsVlmax, 2)
     enqEntry.io.enqDelayIn2.og0Cancel         := DelayN(io.og0Cancel, 2)
     enqEntry.io.enqDelayIn2.ldCancel          := DelayN(io.ldCancel, 2)
     enqEntryTransVec(entryIdx)                := enqEntry.io.commonOut.transEntry

@@ -42,6 +42,7 @@ class EnqEntry(isComp: Boolean)(implicit p: Parameters, params: IssueBlockParams
   val enqDelaySrcLoadDependency   = Wire(Vec(params.numRegSrc, Vec(LoadPipelineWidth, UInt(LoadDependencyWidth.W))))
   val enqDelayUseRegCache         = OptionWrapper(params.needReadRegCache, Wire(Vec(params.numRegSrc, Bool())))
   val enqDelayRegCacheIdx         = OptionWrapper(params.needReadRegCache, Wire(Vec(params.numRegSrc, UInt(RegCacheIdxWidth.W))))
+  val enqDelayIgnoreOldVd         = Wire(Vec(params.numRegSrc, Bool()))
 
   //Reg
   val validReg = GatedValidRegNext(common.validRegNext, false.B)
@@ -84,6 +85,20 @@ class EnqEntry(isComp: Boolean)(implicit p: Parameters, params: IssueBlockParams
     val enqDelay2IsWakeupByMemIQ = enqDelay2WakeUpOH.zip(io.commonIn.wakeUpFromIQ).filter(_._2.bits.params.isMemExeUnit).map(_._1).fold(false.B)(_ || _)
     val enqDelay2IsWakeupByVfIQ  = enqDelay2WakeUpOH.zip(io.commonIn.wakeUpFromIQ).filter(_._2.bits.params.isVfExeUnit).map(_._1).fold(false.B)(_ || _)
 
+    enqDelayIgnoreOldVd(i) := false.B
+    if (params.numVfSrc > 0 && i == 2) {
+      val vtype = entryReg.payload.og1Payload.vtype
+      val vta = vtype.map(_.vta).getOrElse(false.B)
+      val vma = vtype.map(_.vma).getOrElse(false.B)
+      val vm = entryReg.payload.og1Payload.vm.getOrElse(false.B)
+      val vlWakeup = enqDelayOut1.srcVlWakeUpByWB.getOrElse(0.U).asBool
+      val vlIsVlmax = io.enqDelayIn1.vlFromIntIsVlmax && vlWakeup
+      val vlIsNonZero = !io.enqDelayIn1.vlFromIntIsZero && vlWakeup
+      val ignoreTail = vlIsVlmax && (vm || vma)
+      val ignoreWhole = (vm || vma) && vta
+      enqDelayIgnoreOldVd(i) := SrcType.isVp(entryReg.status.srcStatus(i).srcType) && vlIsNonZero && (ignoreTail || ignoreWhole)
+    }
+
     if (params.inVfSchd && params.readVfRf && params.hasIQWakeUp) {
       enqDelayDataSources(i).value            := MuxCase(entryReg.status.srcStatus(i).dataSources.value, Seq(
                                                     (enqDelayOut1.srcWakeUpByIQ(i).asBool && !enqDelay1IsWakeupByMemIQ)  -> DataSource.bypass,
@@ -101,7 +116,10 @@ class EnqEntry(isComp: Boolean)(implicit p: Parameters, params: IssueBlockParams
       }
     }
 
-    enqDelaySrcState(i)                     := (!enqDelayOut1.srcCancelByLoad(i) & entryReg.status.srcStatus(i).srcState) | enqDelayOut1.srcWakeUpByWB(i) | enqDelayOut1.srcWakeUpByIQ(i)
+    enqDelaySrcState(i)                     := (!enqDelayOut1.srcCancelByLoad(i) & entryReg.status.srcStatus(i).srcState) | enqDelayOut1.srcWakeUpByWB(i) | enqDelayOut1.srcWakeUpByIQ(i) | enqDelayIgnoreOldVd(i)
+    when (enqDelayIgnoreOldVd(i)) {
+      enqDelayDataSources(i).value := DataSource.imm
+    }
     if (params.hasIQWakeUp) {
       enqDelaySrcLoadDependency(i)          := Mux(enqDelay1WakeUpValid, Mux1H(enqDelay1WakeUpOH, enqDelayOut1.shiftedWakeupLoadDependencyByIQVec), entryReg.status.srcStatus(i).srcLoadDependency)
     } else {
@@ -124,6 +142,7 @@ class EnqEntry(isComp: Boolean)(implicit p: Parameters, params: IssueBlockParams
   when (enqDelayValidReg) {
     currentStatus.srcStatus.zipWithIndex.foreach { case (srcStatus, srcIdx) =>
       srcStatus.srcState                    := enqDelaySrcState(srcIdx)
+      srcStatus.srcType                     := Mux(enqDelayIgnoreOldVd(srcIdx), SrcType.no, entryReg.status.srcStatus(srcIdx).srcType)
       srcStatus.dataSources                 := enqDelayDataSources(srcIdx)
       srcStatus.srcLoadDependency           := enqDelaySrcLoadDependency(srcIdx)
       srcStatus.useRegCache.foreach(_       := enqDelayUseRegCache.get(srcIdx))

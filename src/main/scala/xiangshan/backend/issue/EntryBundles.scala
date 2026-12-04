@@ -592,6 +592,8 @@ object EntryBundles extends HasCircularQueuePtrHelper {
     //wakeup
     val wakeUpFromWB: MixedVec[ValidIO[IssueQueueWBWakeUpBundle]] = Flipped(params.genWBWakeUpSinkValidBundle)
     val wakeUpFromIQ: MixedVec[ValidIO[IssueQueueIQWakeUpBundle]] = Flipped(params.genIQWakeUpSinkValidBundle)
+    val vlFromIntIsZero       = Input(Bool())
+    val vlFromIntIsVlmax      = Input(Bool())
     //cancel
     val srcLoadDependency     = Input(Vec(params.numRegSrc, Vec(LoadPipelineWidth, UInt(LoadDependencyWidth.W))))
     val og0Cancel             = Input(ExuVec())
