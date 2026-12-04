@@ -34,7 +34,7 @@ import xiangshan.backend.decode.isa.bitfield.{InstVType, OPCODE5Bit, XSInstBitFi
 import xiangshan.backend.fu.vector.Bundles.{VType, Vl}
 import xiangshan.backend.fu.wrapper.CSRToDecode
 import xiangshan.backend.decode.Zimop._
-import yunsuan.{VfaluType, VfcvtType}
+import yunsuan.{VfaluType, VfcvtType, VpermType}
 
 /**
  * Abstract trait giving defaults and other relevant values to different Decode constants/
@@ -851,7 +851,8 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   // fnmsub- b1001011
   // fnmadd- b1001111
   private val isFMA = inst.OPCODE === BitPat("b100??11")
-  private val isVppu = FuType.isVppu(decodedInst.fuType)
+  private val isVppuDependOldVd = FuType.isVppu(decodedInst.fuType) &&
+    (decodedInst.fuOpType === VpermType.vslideup || decodedInst.fuOpType === VpermType.vcompress)
   private val isVecOPF = FuType.isVecOPF(decodedInst.fuType)
 
   // read src1~3 location
@@ -1066,7 +1067,7 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   decodedInst.vpu.isNarrow := isNarrow
   decodedInst.vpu.isDstMask := isDstMask
   decodedInst.vpu.isOpMask := isOpMask
-  decodedInst.vpu.isDependOldVd := isVppu || isVecOPF || isVStore || (isDstMask && !isOpMask) || isNarrow || isVlx || isVma || isFof || vstartIsNotZero
+  decodedInst.vpu.isDependOldVd := isVppuDependOldVd || isVecOPF || isVStore || (isDstMask && !isOpMask) || isNarrow || isVlx || isVma || isFof || vstartIsNotZero
   decodedInst.vpu.isWritePartVd := isWritePartVd || isVlm || isVle && emulIsFrac
   decodedInst.vpu.vstart := io.enq.vstart
   decodedInst.vpu.isVleff := isFof && inst.NF === 0.U
