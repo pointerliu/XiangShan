@@ -1063,10 +1063,11 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   val isVma = vmaInsts.map(_ === inst.ALL).reduce(_ || _)
   val emulIsFrac = Cat(~decodedInst.vpu.vlmul(2), decodedInst.vpu.vlmul(1, 0)) +& decodedInst.vpu.veew < 4.U +& decodedInst.vpu.vsew
   val vstartIsNotZero = io.enq.vstart =/= 0.U
+  val isVlxDependOldVd = isVlx && (inst.VM === 0.U || vstartIsNotZero)
   decodedInst.vpu.isNarrow := isNarrow
   decodedInst.vpu.isDstMask := isDstMask
   decodedInst.vpu.isOpMask := isOpMask
-  decodedInst.vpu.isDependOldVd := isVppu || isVecOPF || isVStore || (isDstMask && !isOpMask) || isNarrow || isVlx || isVma || isFof || vstartIsNotZero
+  decodedInst.vpu.isDependOldVd := isVppu || isVecOPF || isVStore || (isDstMask && !isOpMask) || isNarrow || isVlxDependOldVd || isVma || isFof || vstartIsNotZero
   decodedInst.vpu.isWritePartVd := isWritePartVd || isVlm || isVle && emulIsFrac
   decodedInst.vpu.vstart := io.enq.vstart
   decodedInst.vpu.isVleff := isFof && inst.NF === 0.U
