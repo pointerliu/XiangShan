@@ -573,7 +573,7 @@ class Bpu(implicit p: Parameters) extends BpuModule with HalfAlignHelper {
       redirect.valid -> redirect.bits.target,
       s3_override    -> s3_prediction.target,
       s2_override    -> s2_prediction.target,
-      s1_valid       -> s1_prediction.target
+      s1_fire        -> s1_prediction.target
     )
   )
 
