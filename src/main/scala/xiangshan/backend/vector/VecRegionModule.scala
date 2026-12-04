@@ -219,6 +219,8 @@ class VecRegionImp(
       iq.in.wakeup.gpWbVec := in.fromIntRegion.gpWbWakeUp
       iq.in.wakeup.fpWbVec := in.fromFltRegion.wbWakeUp
       iq.in.wakeup.vlWb0Vec.foreach(_ := in.vlWb0WakeUp)
+      iq.in.wakeup.vlFromIntIsZero := in.vlFromIntIsZero
+      iq.in.wakeup.vlFromIntIsVlmax := in.vlFromIntIsVlmax
       iq.in.wakeup.v0WbVec.foreach(
         _.zipWithIndex.foreach { case (wakeup, i) =>
           wakeup.wen := v0WbDataPath.out.wb0(i).wen
@@ -529,6 +531,8 @@ object VecRegionModule {
     val fromVecExcpMod = new ExcpModToVprf(maxMergeNumPerCycle * 2, maxMergeNumPerCycle)
 
     val vlWb0WakeUp = Vec(backendParams.getVlRfWriteSize, new WakeUpBundle(backendParams.vlPregParams))
+    val vlFromIntIsZero = Bool()
+    val vlFromIntIsVlmax = Bool()
 
     val diff = Option.when(backendParams.basicDebugEn)(new DiffIn)
   }

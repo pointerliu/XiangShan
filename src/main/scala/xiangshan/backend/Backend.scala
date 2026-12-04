@@ -475,6 +475,8 @@ class BackendInlinedImp(override val wrapper: BackendInlined)(implicit p: Parame
       sink.pdest := source.bits.pdestVl.get
       sink.data := source.bits.toVlRf.get.bits
   }
+  vecRegion.in.vlFromIntIsZero := intRegion.io.vlWriteBackInfoOut.vlFromIntIsZero
+  vecRegion.in.vlFromIntIsVlmax := intRegion.io.vlWriteBackInfoOut.vlFromIntIsVlmax
   vecRegion.in.fromIntRegion.is0GpRdDataFail.foreach(_.foreach(_.foreach(_ := false.B))) // Todo: vec read gp
   vecRegion.in.fromIntRegion.is1GpRdDataNext.foreach(_.foreach(_.foreach(_ := 0.U))) // Todo: vec read gp
 

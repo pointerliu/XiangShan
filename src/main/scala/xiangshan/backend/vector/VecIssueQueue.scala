@@ -149,6 +149,8 @@ class VecIssueQueue(
     case (ety, enqIdx) =>
       entryCanIssueWithWakeUp(
         status = ety.bits.status,
+        vtype = ety.bits.payload.vtype.getOrElse(0.U.asTypeOf(new VType)),
+        vm = ety.bits.payload.vm.getOrElse(false.B),
         entryValid = ety.valid,
         gpWbWakeUpMatchVec = enqEntryGpWbWakeUpMatchVec(enqIdx),
         fpWbWakeUpMatchVec = enqEntryFpWbWakeUpMatchVec(enqIdx),
@@ -166,6 +168,8 @@ class VecIssueQueue(
     case (ety, fastIdx) =>
       entryCanIssueWithWakeUp(
         status = ety.bits.status,
+        vtype = ety.bits.payload.vtype.getOrElse(0.U.asTypeOf(new VType)),
+        vm = ety.bits.payload.vm.getOrElse(false.B),
         entryValid = ety.valid,
         gpWbWakeUpMatchVec = fastEntryGpWbWakeUpMatchVec(fastIdx),
         fpWbWakeUpMatchVec = fastEntryFpWbWakeUpMatchVec(fastIdx),
@@ -334,6 +338,8 @@ class VecIssueQueue(
       enqNextUpdate(
         statusSink = sNext,
         statusSource = es,
+        vtype = enq.bits.payload.vtype.getOrElse(0.U.asTypeOf(new VType)),
+        vm = enq.bits.payload.vm.getOrElse(false.B),
         gpWbWakeUpMatchVec = enqEntryEnqGpWbWakeUpMatchVec(enqIdx),
         fpWbWakeUpMatchVec = enqEntryEnqFpWbWakeUpMatchVec(enqIdx),
         vpWbM3WakeUpMatchVec = enqEntryEnqVpWbM3WakeUpMatchVec(enqIdx),
@@ -357,6 +363,8 @@ class VecIssueQueue(
     keepNextUpdate(
       statusSink = etyKeepNext.bits.status,
       statusSource = ety.bits.status,
+      vtype = ety.bits.payload.vtype.getOrElse(0.U.asTypeOf(new VType)),
+      vm = ety.bits.payload.vm.getOrElse(false.B),
       entryValid = ety.valid,
       gpWbWakeUpMatchVec = enqEntryGpWbWakeUpMatchVec(enqIdx),
       fpWbWakeUpMatchVec = enqEntryFpWbWakeUpMatchVec(enqIdx),
@@ -393,6 +401,8 @@ class VecIssueQueue(
       enqNextUpdate(
         statusSink = sNext,
         statusSource = es,
+        vtype = enq.bits.payload.vtype.getOrElse(0.U.asTypeOf(new VType)),
+        vm = enq.bits.payload.vm.getOrElse(false.B),
         gpWbWakeUpMatchVec = fastEntryEnqGpWbWakeUpMatchVec(fastIdx),
         fpWbWakeUpMatchVec = fastEntryEnqFpWbWakeUpMatchVec(fastIdx),
         vpWbM3WakeUpMatchVec = fastEntryEnqVpWbM3WakeUpMatchVec(fastIdx),
@@ -416,6 +426,8 @@ class VecIssueQueue(
     keepNextUpdate(
       statusSink = etyKeepNext.bits.status,
       statusSource = ety.bits.status,
+      vtype = ety.bits.payload.vtype.getOrElse(0.U.asTypeOf(new VType)),
+      vm = ety.bits.payload.vm.getOrElse(false.B),
       entryValid = ety.valid,
       gpWbWakeUpMatchVec = fastEntryGpWbWakeUpMatchVec(fastIdx),
       fpWbWakeUpMatchVec = fastEntryFpWbWakeUpMatchVec(fastIdx),
@@ -523,6 +535,24 @@ class VecIssueQueue(
   // Todo: optimize it
   out.validNum := PopCount(entries.map(_.valid))
 
+  private def shouldIgnoreOldVd(
+    srcStatus: SrcStatus,
+    vtype: VType,
+    vm: Bool,
+    srcIdx: Int,
+    vlWbWakeUpMatchVec: Option[Seq[Bool]],
+  ): Bool = {
+    if (param.readVlRf && srcIdx == 2) {
+      val vlWakeUp = vlWbWakeUpMatchVec.get.foldLeft(false.B)(_ || _)
+      val vlIsNonZero = !in.wakeup.vlFromIntIsZero && vlWakeUp
+      val ignoreTail = in.wakeup.vlFromIntIsVlmax && vlWakeUp && (vm || vtype.vma)
+      val ignoreWhole = (vm || vtype.vma) && vtype.vta
+      srcStatus.vpRen && vlIsNonZero && (ignoreTail || ignoreWhole)
+    } else {
+      false.B
+    }
+  }
+
   private def handleSrcWakeUp(
     isKeep: Boolean,
   )(
@@ -602,6 +632,8 @@ class VecIssueQueue(
   private def enqNextUpdate(
     statusSink            : Status,
     statusSource          : Status,
+    vtype                 : VType,
+    vm                    : Bool,
     gpWbWakeUpMatchVec    : Seq[Seq[Bool]],
     fpWbWakeUpMatchVec    : Seq[Seq[Bool]],
     vpWbM3WakeUpMatchVec  : Seq[Seq[Bool]],
@@ -623,6 +655,10 @@ class VecIssueQueue(
           fpWbD1WakeUpMatchVec = fpWbD1WakeUpMatchVec.map(_(srcIdx)),
           vpWbM3D1WakeUpMatchVec = vpWbM3D1WakeUpMatchVec.map(_(srcIdx)),
         )
+        when (shouldIgnoreOldVd(ssSource, vtype, vm, srcIdx, vlWbWakeUpMatchVec)) {
+          ssSink.srcState := true.B
+          ssSink.vpRen := false.B
+        }
     }
 
     (statusSink.srcStatusV0 lazyZip statusSource.srcStatusV0).foreach {
@@ -643,6 +679,8 @@ class VecIssueQueue(
   private def keepNextUpdate(
     statusSink            : Status,
     statusSource          : Status,
+    vtype                 : VType,
+    vm                    : Bool,
     entryValid            : Bool,
     gpWbWakeUpMatchVec    : Seq[Seq[Bool]],
     fpWbWakeUpMatchVec    : Seq[Seq[Bool]],
@@ -667,6 +705,10 @@ class VecIssueQueue(
           fpWbD1WakeUpMatchVec = fpWbD1WakeUpMatchVec.map(_(srcIdx)),
           vpWbM3D1WakeUpMatchVec = vpWbM3D1WakeUpMatchVec.map(_(srcIdx)),
         )
+        when (shouldIgnoreOldVd(ssSource, vtype, vm, srcIdx, vlWbWakeUpMatchVec)) {
+          ssSink.srcState := true.B
+          ssSink.vpRen := false.B
+        }
     }
 
     (statusSink.srcStatusV0 lazyZip statusSource.srcStatusV0).foreach {
@@ -704,6 +746,8 @@ class VecIssueQueue(
 
   private def entryCanIssueWithWakeUp(
     status            : Status,
+    vtype             : VType,
+    vm                : Bool,
     entryValid        : Bool,
     gpWbWakeUpMatchVec: Seq[Seq[Bool]],
     fpWbWakeUpMatchVec: Seq[Seq[Bool]],
@@ -716,7 +760,7 @@ class VecIssueQueue(
         val gpWake = gpWbWakeUpMatchVec(srcIdx).map(_ && srcStatus.gpRen).foldLeft(false.B)(_ || _)
         val fpWake = fpWbWakeUpMatchVec(srcIdx).map(_ && srcStatus.fpRen).foldLeft(false.B)(_ || _)
         val vpWake = vpWbM3WakeUpMatchVec(srcIdx).map(_ && srcStatus.vpRen).foldLeft(false.B)(_ || _)
-        srcStatus.srcState || gpWake || fpWake || vpWake
+        srcStatus.srcState || gpWake || fpWake || vpWake || shouldIgnoreOldVd(srcStatus, vtype, vm, srcIdx, vlWbWakeUpMatchVec)
     }).asUInt.andR
 
     require(
@@ -1152,6 +1196,8 @@ object VecIssueQueue {
     val fpWbVec = Vec(backendParams.getFpRfWriteSize,  new WakeUpBundle(backendParams.fpPregParams))
     val v0WbVec = Option.when(param.readV0Rf)(Vec(backendParams.getV0RfWriteSize, new WakeUpBundle(backendParams.v0PregParams)))
     val vlWb0Vec = Option.when(param.readVlRf)(Vec(backendParams.getVlRfWriteSize, new WakeUpBundle(backendParams.vlPregParams)))
+    val vlFromIntIsZero = Bool()
+    val vlFromIntIsVlmax = Bool()
     // Todo: early wakeup
     val vpWbM3Vec = Vec(backendParams.getVpWriteSize, new WakeUpBundle(backendParams.vpPregParams))
   }
