@@ -955,6 +955,8 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   decodedInst.isVset := FuType.isVset(decodedInst.fuType)
 
   private val needReverseInsts = Seq(VRSUB_VI, VRSUB_VX, VFRDIV_VF, VFRSUB_VF, VFMV_F_S)
+  private val vlIndependentInsts = Seq(VMV1R_V, VMV2R_V, VMV4R_V, VMV8R_V, VMV_X_S, VFMV_F_S)
+  private val isVlIndependent = vlIndependentInsts.map(_ === inst.ALL).reduce(_ || _)
   private val vextInsts = Seq(VZEXT_VF2, VZEXT_VF4, VZEXT_VF8, VSEXT_VF2, VSEXT_VF4, VSEXT_VF8)
   private val narrowInsts = Seq(
     VNSRA_WV, VNSRA_WX, VNSRA_WI, VNSRL_WV, VNSRL_WX, VNSRL_WI,
@@ -1079,7 +1081,7 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   decodedInst.vlsInstr := isVls
 
   decodedInst.srcType(3) := Mux(inst.VM === 0.U, SrcType.vp, SrcType.DC) // mask src
-  decodedInst.srcType(4) := SrcType.vp // vconfig
+  decodedInst.srcType(4) := Mux(isVlIndependent, SrcType.no, SrcType.vp) // vconfig
 
   val uopInfoGen = Module(new UopInfoGen)
   uopInfoGen.io.in.preInfo.isVecArith := inst.isVecArith
