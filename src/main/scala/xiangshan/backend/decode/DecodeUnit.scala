@@ -853,6 +853,8 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   private val isFMA = inst.OPCODE === BitPat("b100??11")
   private val isVppu = FuType.isVppu(decodedInst.fuType)
   private val isVecOPF = FuType.isVecOPF(decodedInst.fuType)
+  private val isVfred = decodedInst.uopSplitType === UopSplitType.VEC_VFRED || decodedInst.uopSplitType === UopSplitType.VEC_VFREDOSUM
+  private val isVecOPFDependOldVd = isVecOPF && (isVfred || !FuType.FuTypeOrR(decodedInst.fuType, FuType.vfalu, FuType.vfdiv))
 
   // read src1~3 location
   decodedInst.lsrc(0) := inst.RS1
@@ -1066,7 +1068,7 @@ class DecodeUnit(implicit p: Parameters) extends XSModule with DecodeUnitConstan
   decodedInst.vpu.isNarrow := isNarrow
   decodedInst.vpu.isDstMask := isDstMask
   decodedInst.vpu.isOpMask := isOpMask
-  decodedInst.vpu.isDependOldVd := isVppu || isVecOPF || isVStore || (isDstMask && !isOpMask) || isNarrow || isVlx || isVma || isFof || vstartIsNotZero
+  decodedInst.vpu.isDependOldVd := isVppu || isVecOPFDependOldVd || isVStore || (isDstMask && !isOpMask) || isNarrow || isVlx || isVma || isFof || vstartIsNotZero
   decodedInst.vpu.isWritePartVd := isWritePartVd || isVlm || isVle && emulIsFrac
   decodedInst.vpu.vstart := io.enq.vstart
   decodedInst.vpu.isVleff := isFof && inst.NF === 0.U
