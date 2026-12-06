@@ -78,11 +78,11 @@ class MicroBtb(implicit p: Parameters) extends BasePredictor with HasMicroBtbPar
 
   private val s1_startPc = RegEnable(s0_startPc, s0_fire)
 
-  private val s1_hitOH       = RegEnable(s0_hitOH, s0_fire)
+  private val s1_hitOH       = RegEnable(Mux(io.enable, s0_hitOH, 0.U), s0_fire || !io.enable)
   private val s1_hitT1Victim = RegEnable(s0_hitT1Victim, s0_fire)
 
   // if hit t1 victim, the original entry pointed by s1_hitOH is overwritten in this cycle, treat as a miss
-  private val s1_hit = s1_hitOH.orR && !s1_hitT1Victim
+  private val s1_hit = s1_hitOH.orR && !s1_hitT1Victim && io.enable
   // Count wrong hits due to the hit entry being replaced by fastTrain in the same cycle.
   XSPerfAccumulate("false_hit", s1_hitOH.orR && s1_hitT1Victim)
 
