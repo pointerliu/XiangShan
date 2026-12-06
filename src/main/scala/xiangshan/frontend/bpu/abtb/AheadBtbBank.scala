@@ -72,22 +72,25 @@ class AheadBtbBank(bandIdx: Int)(implicit p: Parameters) extends AheadBtbModule 
   // read has higher priority than write
   // we use a write buffer to store the write requests when read and write are both valid
   private val writeBuffer = Module(new WriteBuffer(
-    new BankWriteReq,
+    new BankSramWriteReq,
     WriteBufferSize,
     numPorts = 1,
     nameSuffix = s"abtbBank$bandIdx"
   ))
 
   // WriteBuffer accepts every pulse; a full miss overwrites an older dirty entry.
-  writeBuffer.io.write.head.valid := io.writeReq.valid
-  writeBuffer.io.write.head.bits  := io.writeReq.bits
+  writeBuffer.io.write.head.valid             := io.writeReq.valid
+  writeBuffer.io.write.head.bits.needResetCtr := io.writeReq.bits.needResetCtr
+  writeBuffer.io.write.head.bits.setIdx       := Cat(io.writeReq.bits.wayIdx, io.writeReq.bits.setIdx)
+  writeBuffer.io.write.head.bits.entry        := io.writeReq.bits.entry
 
   writeBuffer.io.read.head.ready := sram.io.w.req.ready && !io.readReq.valid
 
   private val writeValid   = writeBuffer.io.read.head.valid && !io.readReq.valid
   private val writeEntry   = writeBuffer.io.read.head.bits.entry
-  private val writeSetIdx  = writeBuffer.io.read.head.bits.setIdx
-  private val writeWayMask = UIntToOH(writeBuffer.io.read.head.bits.wayIdx)
+  private val writeWayIdx  = writeBuffer.io.read.head.bits.setIdx(WayIdxWidth + SetIdxWidth - 1, SetIdxWidth)
+  private val writeSetIdx  = writeBuffer.io.read.head.bits.setIdx(SetIdxWidth - 1, 0)
+  private val writeWayMask = UIntToOH(writeWayIdx)
 
   sram.io.w.apply(
     valid = writeValid,
@@ -98,8 +101,8 @@ class AheadBtbBank(bandIdx: Int)(implicit p: Parameters) extends AheadBtbModule 
   // when entry is written to sram, we need to notify takenCounter and replacer
   io.writeResp.valid             := writeBuffer.io.read.head.fire
   io.writeResp.bits.needResetCtr := writeBuffer.io.read.head.bits.needResetCtr
-  io.writeResp.bits.setIdx       := writeBuffer.io.read.head.bits.setIdx
-  io.writeResp.bits.wayIdx       := writeBuffer.io.read.head.bits.wayIdx
+  io.writeResp.bits.setIdx       := writeSetIdx
+  io.writeResp.bits.wayIdx       := writeWayIdx
 
   XSPerfAccumulate("read", sram.io.r.req.fire)
   XSPerfAccumulate("write", sram.io.w.req.fire)

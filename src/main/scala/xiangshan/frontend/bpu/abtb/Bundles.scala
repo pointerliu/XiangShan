@@ -40,13 +40,19 @@ class BankReadResp(implicit p: Parameters) extends AheadBtbBundle {
   val entries: Vec[AheadBtbEntry] = Vec(NumWays, new AheadBtbEntry)
 }
 
-class BankWriteReq(implicit p: Parameters) extends WriteReqBundle with HasAheadBtbParameters {
+class BankWriteReq(implicit p: Parameters) extends AheadBtbBundle {
   val needResetCtr: Bool          = Bool()
   val setIdx:       UInt          = UInt(SetIdxWidth.W)
   val wayIdx:       UInt          = UInt(WayIdxWidth.W)
   val entry:        AheadBtbEntry = new AheadBtbEntry
+}
 
-  override def tag: Option[UInt] = Some(entry.tag)
+class BankSramWriteReq(implicit p: Parameters) extends WriteReqBundle with HasAheadBtbParameters {
+  val needResetCtr: Bool          = Bool()
+  val setIdx:       UInt          = UInt((WayIdxWidth + SetIdxWidth).W)
+  val entry:        AheadBtbEntry = new AheadBtbEntry
+
+  override def tag: Option[UInt] = Some(Cat(entry.tag, entry.position))
 }
 
 class BankWriteResp(implicit p: Parameters) extends AheadBtbBundle {
