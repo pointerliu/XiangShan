@@ -96,10 +96,11 @@ class TageWriteBuffer(numEntries: Int)(implicit p: Parameters, info: TageTableIn
   private val hitIdx = OHToUInt(setHits)
   private val hit    = setHits.asUInt.orR && entries(hitIdx).tageEntry.tag === io.write.bits.tageEntry.tag
 
-  // An invalidation may clear the tag. Reject stale updates to the same set regardless of their tag.
+  // Reject stale updates after an invalidation or allocation changes the tag held by this set's slot.
   private val updateInvalidEntry = io.write.bits.op === TageWriteOp.Update && setHits.asUInt.orR &&
-    entryValid(hitIdx) && !entries(hitIdx).tageEntry.valid
-  private val writeValid = io.write.valid && !updateInvalidEntry
+    entryValid(hitIdx) && (!entries(hitIdx).tageEntry.valid || !hit)
+  private val crossTagClobbersDirtyEntry = setHits.asUInt.orR && entryDirty(hitIdx) && !hit
+  private val writeValid                 = io.write.valid && !updateInvalidEntry && !crossTagClobbersDirtyEntry
 
   private val replacer = ReplacementPolicy.fromString("plru", numEntries)
   private val victim = Mux(
