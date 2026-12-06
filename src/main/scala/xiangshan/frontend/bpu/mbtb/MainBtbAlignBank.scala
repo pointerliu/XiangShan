@@ -334,7 +334,7 @@ class MainBtbAlignBank(
 
   t1_meta.zipWithIndex.foreach { case (meta, i) =>
     val hitMask = t1_branches.map { branch =>
-      branch.valid && branch.bits.attribute.isConditional && meta.position === branch.bits.cfiPosition
+      branch.valid && branch.bits.attribute.isConditional && meta.rawHit && meta.position === branch.bits.cfiPosition
     }
     val actualTaken = Mux1H(hitMask, t1_branches.map(_.bits.taken))
 
